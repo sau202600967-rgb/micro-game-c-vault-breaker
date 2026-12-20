@@ -98,3 +98,118 @@ static int choose_difficulty(const Difficulty levels[], int n) {
         printf("Please enter a number from 1 to %d.\n", n);
     }
 }
+static void start_round(Round *r, const Difficulty *d) {
+    r->digit_max = d->digit_max;
+    r->attempts_left = d->attempts;
+    r->hints_used = 0;
+
+    for (int i = 0; i < CODE_LEN; i++) {
+        r->code[i] = (rand() % d->digit_max) + 1;
+        r->revealed[i] = 0;
+    }
+}
+
+static void random_event(Round *r) {
+    const int roll = rand() % 4;
+
+    switch (roll) {
+        case 1: {
+            int pos = rand() % CODE_LEN;
+            r->revealed[pos] = 1;
+            printf(CYAN "EVENT - Lucky break!" RESET " A guard drops a note: digit %d is %d.\n",
+                   pos + 1, r->code[pos]);
+            break;
+        }
+        case 2:
+            if (r->attempts_left > 1) {
+                r->attempts_left--;
+                printf(RED "EVENT - Alarm triggered!" RESET " You lose 1 attempt.\n");
+            } else {
+                printf(GREY "EVENT - The vault is quiet. No surprises." RESET "\n");
+            }
+            break;
+        case 3:
+            r->attempts_left++;
+            printf(GREEN "EVENT - The guards are asleep!" RESET " You gain 1 extra attempt.\n");
+            break;
+        default:
+            printf(GREY "EVENT - The vault is quiet. No surprises." RESET "\n");
+            break;
+    }
+}
+
+static int give_hint(Round *r) {
+    int hidden_idx[CODE_LEN];
+    int hidden_cnt = 0;
+
+    for (int i = 0; i < CODE_LEN; i++) {
+        if (!r->revealed[i]) {
+            hidden_idx[hidden_cnt++] = i;
+        }
+    }
+    if (hidden_cnt == 0) {
+        printf("You already know every digit!\n");
+        return 0;
+    }
+
+    int slot = hidden_idx[rand() % hidden_cnt];
+    r->revealed[slot] = 1;
+    r->hints_used++;
+    printf(CYAN "Hint:" RESET " digit %d is %d. (Costs %d points)\n",
+           slot + 1, r->code[slot], HINT_COST);
+    return 1;
+}
+
+static void show_known(const Round *r) {
+    printf("Known digits: [");
+    for (int i = 0; i < CODE_LEN; i++) {
+        if (r->revealed[i]) {
+            printf(GREEN " %d" RESET, r->code[i]);
+        } else {
+            printf(GREY " ?" RESET);
+        }
+    }
+    printf(" ]\n");
+}
+
+static int parse_guess(const char *text, int digit_max, int guess[]) {
+    if ((int)strlen(text) != CODE_LEN) {
+        return 0;
+    }
+    for (int i = 0; i < CODE_LEN; i++) {
+        if (text[i] < '1' || text[i] > '0' + digit_max) {
+            return 0;
+        }
+        guess[i] = text[i] - '0';
+    }
+    return 1;
+}
+
+static void score_guess(const int code[], const int guess[], int *hot, int *warm) {
+    int matched_code[CODE_LEN]  = {0};
+    int matched_guess[CODE_LEN] = {0};
+
+    *hot = 0;
+    *warm = 0;
+
+    for (int i = 0; i < CODE_LEN; i++) {
+        if (guess[i] == code[i]) {
+            (*hot)++;
+            matched_code[i] = 1;
+            matched_guess[i] = 1;
+        }
+    }
+
+    for (int i = 0; i < CODE_LEN; i++) {
+        if (matched_guess[i]) {
+            continue;
+        }
+        for (int j = 0; j < CODE_LEN; j++) {
+            if (!matched_code[j] && guess[i] == code[j]) {
+                (*warm)++;
+                matched_code[j] = 1;
+                break;
+            }
+        }
+    }
+}
