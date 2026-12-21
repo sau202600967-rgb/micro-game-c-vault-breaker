@@ -213,3 +213,106 @@ static void score_guess(const int code[], const int guess[], int *hot, int *warm
         }
     }
 }
+static int play_round(Round *r, int round_no) {
+    char line[64];
+    int guess[CODE_LEN];
+    int hot = 0;
+    int warm = 0;
+
+    printf(CYAN "\n=== ROUND %d of %d ===\n" RESET, round_no, ROUNDS);
+    random_event(r);
+
+    while (r->attempts_left > 0) {
+        printf("\nAttempts left: %d\n", r->attempts_left);
+        show_known(r);
+        printf("Enter a %d-digit code (digits 1-%d), or H for a hint: ",
+               CODE_LEN, r->digit_max);
+
+        if (!read_line(line, sizeof line)) {
+            return -1;
+        }
+
+        if ((line[0] == 'h' || line[0] == 'H') && line[1] == '\0') {
+            give_hint(r);
+            continue;
+        }
+
+        if (!parse_guess(line, r->digit_max, guess)) {
+            printf(YELLOW "Invalid code." RESET " Try again (no attempt used).\n");
+            continue;
+        }
+
+        score_guess(r->code, guess, &hot, &warm);
+
+        if (hot == CODE_LEN) {
+            int points = 50 + r->attempts_left * 25 - r->hints_used * HINT_COST;
+            if (points < 0) {
+                points = 0;
+            }
+            printf(GREEN "*** CLICK! The vault opens! +%d points ***\n" RESET, points);
+            return points;
+        }
+
+        r->attempts_left--;
+        printf("  " RED "HOT" RESET "  (right digit, right place) : " RED "%d" RESET "\n", hot);
+        printf("  " ORANGE "WARM" RESET " (right digit, wrong place) : " ORANGE "%d" RESET "\n", warm);
+    }
+
+    printf(RED "\nThe vault stays locked!" RESET " The code was ");
+    for (int i = 0; i < CODE_LEN; i++) {
+        printf("%d", r->code[i]);
+    }
+    printf(".\n");
+    return 0;
+}
+
+int main(void) {
+    const Difficulty levels[3] = {
+        {"Easy",   4, 8},
+        {"Medium", 6, 7},
+        {"Hard",   8, 6}
+    };
+
+    srand((unsigned)time(NULL));
+
+    printf(CYAN "==============================\n");
+    printf("        VAULT BREAKER\n");
+    printf("==============================\n" RESET);
+    printf("Crack the %d-digit code in %d rounds.\n", CODE_LEN, ROUNDS);
+    printf(RED "HOT" RESET "  = right digit, right place.\n");
+    printf(ORANGE "WARM" RESET " = right digit, wrong place.\n");
+    printf("Type H for a hint (costs %d points).\n", HINT_COST);
+
+    int best = load_high_score();
+    printf("High score: " YELLOW "%d" RESET "\n", best);
+
+    int level = choose_difficulty(levels, 3);
+    if (level < 0) {
+        return 0;
+    }
+
+    int total = 0;
+    for (int round_no = 1; round_no <= ROUNDS; round_no++) {
+        Round round_state;
+        start_round(&round_state, &levels[level]);
+
+        int points = play_round(&round_state, round_no);
+        if (points < 0) {
+            printf("\nGame ended early.\n");
+            return 0;
+        }
+
+        total += points;
+        printf("Round score: %d | Total: %d\n", points, total);
+    }
+
+    printf(CYAN "\n===== GAME OVER =====\n" RESET);
+    printf("Final score: " YELLOW "%d" RESET "\n", total);
+    if (total > best) {
+        printf(GREEN "NEW HIGH SCORE!\n" RESET);
+        save_high_score(total);
+    } else {
+        printf("High score to beat: %d\n", best);
+    }
+    return 0;
+}
